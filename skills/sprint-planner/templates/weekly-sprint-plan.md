@@ -269,4 +269,4 @@ Reporting: <who receives the sprint report, when, in what form>.
 | Dependencies | <IDs> |
 | Links | <SRS requirement IDs, designs, merge request> |
 
-Next step: Lanewright Backlog Check verifies each sprint backlog and records your approval; then run the sprints with Lanewright (https://www.agensi.io/skills/lanewright-sprint-workflow-for-ai-coding-agent-teams) or the free scrum-kit (https://github.com/huzairsaputra/scrum-kit).
+Next step: Lanewright Backlog Check verifies each sprint backlog and records your approval; then run the sprints with Lanewright (https://www.agensi.io/skills/lanewright-sprint-workflow-for-ai-coding-agent-teams) or the free scrum-kit.

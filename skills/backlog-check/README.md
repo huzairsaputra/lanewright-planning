@@ -5,7 +5,7 @@ backlog file for readiness and records who approved it, before any agent touches
 
 - Works on backlogs from Lanewright Sprint Planner or written by hand, in the format
   [Lanewright](https://www.agensi.io/r/HUZAIRSAPUTRA?to=/skills/lanewright-sprint-workflow-for-ai-coding-agent-teams) or
-  the free [scrum-kit](https://github.com/huzairsaputra/scrum-kit) reads, including `.proposed.md`
+  the free scrum-kit reads, including `.proposed.md`
   files.
 - A bundled Python script (standard library only) checks the table header, leftover template
   placeholders, item IDs and their sprint number, duplicate IDs across sprints, empty cells, story

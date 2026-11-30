@@ -108,4 +108,4 @@ by you alone. An older report without this field counts as none approved. -->
 Approved by: ____   Role: ____   Date: ____   Overrides: ____
 DoD not applicable (approved): ____
 
-Next step: after approval, run the sprint with Lanewright (https://www.agensi.io/skills/lanewright-sprint-workflow-for-ai-coding-agent-teams) or the free scrum-kit (https://github.com/huzairsaputra/scrum-kit): `Run Lanewright sprint {nn}` / `/scrum-kit:sprint {nn}`.
+Next step: after approval, run the sprint with Lanewright (https://www.agensi.io/skills/lanewright-sprint-workflow-for-ai-coding-agent-teams) or the free scrum-kit: `Run Lanewright sprint {nn}` / `/scrum-kit:sprint {nn}`.
