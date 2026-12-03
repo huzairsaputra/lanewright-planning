@@ -62,7 +62,9 @@ For each item, walk these families and note each one the text does **not** answe
    body that is not valid JSON, empty body.
 7. **Order:** ties on the sort key, sort stability across repeated calls.
 8. **Paging:** limit zero, negative, non-numeric, above the maximum, absent.
-9. **Repetition:** the same create, update or delete sent twice.
+9. **Repetition:** the same create, update or delete sent twice, including a client retry after a
+   timeout (a second record, or the first one returned? and does the text name a retry key header
+   or not).
 10. **Cross-item:** a rule stated in one item and silent in a sibling item (for example the error
     body of one endpoint applied to the others).
 
