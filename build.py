@@ -30,6 +30,7 @@ SKILLS = {
     "srs": ["md_to_docx.py"],
     "sprint-planner": ["md_to_docx.py"],
     "backlog-check": ["backlog_check.py"],
+    "uat-blackbox": [],
 }
 REQUIRED = ("SKILL.md", "README.md", "LICENSE")
 MAX_SCRIPT = 20 * 1024

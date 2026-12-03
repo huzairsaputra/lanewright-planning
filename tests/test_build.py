@@ -63,10 +63,12 @@ class TestRealBuild(unittest.TestCase):
             self.assertEqual(quiet(build.main, [], dist), 0)
             zips = sorted(os.listdir(dist))
             self.assertEqual(zips, ["lanewright-backlog-check-1.0.5.zip", "lanewright-intake-1.0.3.zip",
-                                    "lanewright-sprint-planner-1.0.5.zip", "lanewright-srs-1.0.2.zip"])
+                                    "lanewright-sprint-planner-1.0.5.zip", "lanewright-srs-1.0.2.zip",
+                                    "lanewright-uat-blackbox-0.1.0.zip"])
             expected = {"lanewright-intake": ["docx_text.py"], "lanewright-srs": ["md_to_docx.py"],
                         "lanewright-sprint-planner": ["md_to_docx.py"],
-                        "lanewright-backlog-check": ["backlog_check.py"]}
+                        "lanewright-backlog-check": ["backlog_check.py"],
+                        "lanewright-uat-blackbox": []}
             for name in zips:
                 with zipfile.ZipFile(os.path.join(dist, name)) as z:
                     names = z.namelist()
@@ -133,6 +135,23 @@ class TestDodContract(unittest.TestCase):
                       'tooling role', plan)
 
 
+class TestUatContract(unittest.TestCase):
+    """The UAT Blackbox skill never answers or signs for a human, and keeps the layout other docs name."""
+
+    def test_sign_off_and_decision_columns_stay_empty_by_rule(self):
+        report = skill_text("uat-blackbox", "templates", "uat.md")
+        self.assertIn("\nApproved by: ____   Role: ____   Date: ____   Open decisions accepted: ____\n", report)
+        for part in ("## Part 1: Decisions for the product owner", "## Part 2: Scenarios",
+                     "## Part 3: Acceptance minutes (draft)", "### Ready", "### Pending"):
+            self.assertIn("\n" + part + "\n", report)
+        self.assertIn("| D-id | Items | Family | Situation | Options | Suggested default | Risk | Decision |", report)
+        rules = flat(skill_text("uat-blackbox", "SKILL.md"))
+        for rule in ("Never fill an answer or a result for a human",
+                     "Never write \"passed\" or \"failed\" for a scenario",
+                     "At most 25 rows", "Never ask again in a loop"):
+            self.assertIn(rule, rules)
+
+
 class TestInstall(unittest.TestCase):
     def test_install_and_uninstall_respect_marker(self):
         with tempfile.TemporaryDirectory() as dist, tempfile.TemporaryDirectory() as dest:
@@ -145,7 +164,7 @@ class TestInstall(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(dest, "lanewright-srs", build.MARKER)))
             self.assertTrue(os.path.exists(os.path.join(dest, "lanewright-backlog-check", "scripts",
                                                         "backlog_check.py")))
-            self.assertEqual(len(os.listdir(dest)), 4)
+            self.assertEqual(len(os.listdir(dest)), 5)
             self.assertEqual(quiet(build.main, ["--uninstall", dest], dist), 0)
             self.assertEqual(os.listdir(dest), [])
 
