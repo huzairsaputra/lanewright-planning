@@ -1,6 +1,6 @@
 # Lanewright UAT Blackbox
 
-Free agent skill (draft 0.1.0). Reads a sprint backlog and writes `docs/sprints/uat-{nn}.md`, from
+Free agent skill (1.0.0). Reads a sprint backlog and writes `docs/sprints/uat-{nn}.md`, from
 the requirement text alone and never from the code: what the backlog leaves open, the scenarios
 that can run today, and the acceptance minutes a named person signs afterwards.
 
@@ -23,7 +23,7 @@ Runs beside the pipeline **Intake → SRS → Sprint Planner → Backlog Check**
 backlog, before or while the sprint runs. It does not replace Backlog Check, which checks that the
 backlog is ready, nor the tests the sprint writes.
 
-Status: draft. A design check on two synthetic backlogs found every planted open requirement, with
+Status: first release, 1.0.0. A design check on two synthetic backlogs found every planted open requirement, with
 fewer rows than a general blackbox method prompt; it is not a validation (see the research notes
 in the author's repository when published).
 

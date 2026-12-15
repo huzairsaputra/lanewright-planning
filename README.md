@@ -36,7 +36,7 @@ run the sprints  Lanewright or scrum-kit
 | [Lanewright Sprint Planner](skills/sprint-planner/) | `srs.md` | `weekly-sprint-plan.md` + `.docx` and one backlog file per sprint |
 | [Lanewright Backlog Check](skills/backlog-check/) | sprint backlog files (Lanewright or scrum-kit format), optionally `kit.json` and `srs.md` | `backlog-check-{nn}.md`: SHA-256 of each checked file, READY / READY WITH WARNINGS / NOT READY per file, findings with fixes, total SP, a sign-off block only a human fills |
 
-A fifth skill, [Lanewright UAT Blackbox](skills/uat-blackbox/) (draft 0.1.0, not yet released), runs beside the
+A fifth skill, [Lanewright UAT Blackbox](skills/uat-blackbox/) (1.0.0), runs beside the
 pipeline: it reads an approved sprint backlog and writes `docs/sprints/uat-{nn}.md`, with the decisions the
 backlog text leaves open (ordered by risk), blackbox scenarios that only use defined behaviour, and an
 acceptance-minutes draft whose sign-off only a named human fills.

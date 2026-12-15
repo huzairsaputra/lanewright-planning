@@ -2,7 +2,7 @@
 name: lanewright-uat-blackbox
 description: Reads a sprint backlog (Lanewright or scrum-kit format, or any list of items with acceptance criteria) and writes docs/sprints/uat-{nn}.md with three parts for the product owner and the testers, using only the requirement text and never the code - a risk-ordered list of decisions the text leaves open (missing header, empty result, another user's data, illegal status change, boundary, tie order, page size, repeated request), blackbox execution scenarios that only use behaviour the text or a recorded answer defines, and an acceptance-minutes draft with a sign-off block that only a named human fills. It never invents an answer to an open decision and never marks a scenario as passed. Use when the user asks for UAT, acceptance test cases, blackbox test scenarios, user acceptance test planning, or wants to find what a backlog does not say before a sprint starts.
 summary: Sprint backlog in, a risk-ordered list of open product-owner decisions, executable blackbox scenarios and an acceptance-minutes draft out, from the requirement text alone.
-version: 0.1.0
+version: 1.0.0
 tags: [uat, blackbox-testing, acceptance-testing, requirements, sprint-backlog, agile]
 keywords: [user acceptance test, blackbox scenarios, boundary values, decision table, implicit requirements, product owner decision, acceptance minutes, berita acara]
 use_cases:
