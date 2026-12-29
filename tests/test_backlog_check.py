@@ -214,6 +214,24 @@ class BacklogCheckTest(unittest.TestCase):
         self.assertNotIn("| trace | F-0", out)
         self.assertNotIn("NFR-07", out)  # a Source ID cell is not a definition and not cited
 
+    def test_mention_inside_criteria_is_not_coverage(self):
+        # Regression: a deferred feature named only inside an acceptance criterion looked covered.
+        base = "a wrong password shows \"Login failed\""
+        srs = self.write("srs.md", SRS)
+        for crit in ("; export (F-05) comes in sprint 3", "; F-05 is deferred to sprint 3", "<br>AC3: no F-05 yet"):
+            code, out = self.run_cli(self.write("sprint-01-backlog.md", LANEWRIGHT.replace(base, base + crit)),
+                                     "--srs", srs)
+            self.assertEqual(code, 0, out)
+            self.assertIn("| coverage | not counted as covered, only mentioned inside acceptance criteria: F-05\n",
+                          out, crit)
+            self.assertNotIn("requirements are cited", out)
+        # the Sprint Planner names requirements in the criteria cell: these stay covered
+        for crit in ("; F-05 AC1–AC2", "; F-05: the CSV has 6 columns", "; F-05", "<br>**F-05** AC1: a CSV",
+                     "; F-02, F-05 AC1", "; F-02 dan F-05: tes lulus", "; the CSV from F-05 AC1 opens"):
+            out = self.run_cli(self.write("sprint-01-backlog.md", LANEWRIGHT.replace(base, base + crit)),
+                               "--srs", srs)[1]
+            self.assertIn("| coverage | all 3 F/CR requirements are cited\n", out, crit)
+
     def test_json_output(self):
         path = self.write("sprint-01-backlog.md", LANEWRIGHT)
         code, out = self.run_cli(path, "--json")

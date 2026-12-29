@@ -2,7 +2,7 @@
 name: lanewright-backlog-check
 description: Checks sprint backlog files (from Lanewright Sprint Planner or written by hand, in the Lanewright or the scrum-kit format) for readiness before a sprint starts, with a bundled script for the format, ID, story-point, region and traceability rules plus a judgment review of acceptance criteria, size, dependency order and SRS coverage, then writes docs/sprints/backlog-check-{nn}.md with a verdict, the findings and a sign-off block that only a named human fills by approving. It never edits a backlog on its own. Use when the user asks to review, validate or approve a sprint backlog, check the definition of ready, check a backlog before running a sprint, or asks about backlog quality.
 summary: Sprint backlog in, readiness verdict, findings and a human sign-off out, the gate between planning and running a sprint with Lanewright or scrum-kit.
-version: 1.0.5
+version: 1.0.6
 tags: [scrum, sprint-backlog, definition-of-ready, quality-gate, approval, agile]
 keywords: [backlog review, definition of ready, sprint approval, acceptance criteria check, story points, kit.json, scrum-kit, human sign-off]
 use_cases:
@@ -81,6 +81,9 @@ The vague-wording rule (`criteria-vague`) flags words such as "works properly", 
 are only references (`F-01`, `BR-03`, `NFR-02`, `A-04`, `AC1`, item IDs) do not count as numbers.
 An item citing more than 3 distinct requirement IDs gets WARN `broad-citation`, and requirements
 that only such items cite are listed as weakly covered in an INFO `coverage` line.
+A requirement in the acceptance criteria counts as covered when an AC number follows it (`F-03 AC1`)
+or it leads a criterion (`F-03: ...`). One that is only mentioned in the text of a criterion (such as
+"export (F-05) comes in sprint 3") is listed in its own INFO `coverage` line and is not covered.
 
 ## Step 3: Judgment review (per item)
 
