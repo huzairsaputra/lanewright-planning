@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -171,6 +172,26 @@ class TestMdToDocx(unittest.TestCase):
         doc = zipfile.ZipFile(io.BytesIO(md_to_docx.docx_bytes(MARKDOWN))).read("word/document.xml").decode()
         for want in ('w:val="Title"', 'w:val="Heading2"', "<w:b/>", "<w:i/>", 'w:type="page"', "<w:pBdr>"):
             self.assertIn(want, doc)
+
+    def grid(self, markdown):
+        doc = zipfile.ZipFile(io.BytesIO(md_to_docx.docx_bytes(markdown))).read("word/document.xml").decode()
+        grid = [int(w) for w in re.findall(r'<w:gridCol w:w="(\d+)"/>', doc)]
+        cells = [int(w) for w in re.findall(r'<w:tcW w:w="(\d+)"', doc)]
+        self.assertEqual(sum(grid), md_to_docx.TEXT_WIDTH)
+        self.assertEqual(cells, grid * (len(cells) // len(grid)))
+        return grid
+
+    def test_column_widths_follow_content(self):
+        # Regression: every column had the same width, so SP was as wide as the description.
+        sp, desc, crit = self.grid("| SP | Item | Acceptance criteria |\n|---|---|---|\n| 3 | Sign-in screen | %s |\n"
+                                   % ("valid credentials open the dashboard within 2 s; " * 5))
+        self.assertLess(sp, md_to_docx.TEXT_WIDTH // 10)
+        self.assertGreater(crit, desc)
+        self.assertGreater(desc, sp)
+        for rows in ("| |\n|---|\n| |\n", "| a | b |\n|---|---|\n| c |\n",
+                     "|%s\n|%s\n|%s\n" % (" h |" * 12, "---|" * 12, " abcdefghijkl |" * 12),
+                     "| a | %s |\n|---|---|\n| b | c |\n" % ("x" * 300)):
+            self.assertGreater(min(self.grid(rows)), 0)
 
     def test_deterministic_cli(self):
         with tempfile.TemporaryDirectory() as tmp:

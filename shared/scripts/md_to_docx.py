@@ -6,9 +6,9 @@ Usage:
 
 Supported: headings 1-4 (a first-line "# " heading becomes the Title style; deeper levels use
 Heading4), paragraphs, **bold**, *italic*, `code`, [text](url) (written as "text (url)"), bullet and
-numbered lists (nested by indentation), Markdown tables (bold header row, borders), "> " quotes,
-fenced code blocks, a page break for a line <!-- pagebreak -->, other HTML comments dropped,
-<br> as a line break, and a horizontal rule for ---, *** or ___.
+numbered lists (nested by indentation), Markdown tables (bold header row, borders, column widths by
+content), "> " quotes, fenced code blocks, a page break for a line <!-- pagebreak -->, other HTML
+comments dropped, <br> as a line break, and a horizontal rule for ---, *** or ___.
 Output is deterministic: fixed timestamps and file order, so the same input gives the same bytes.
 
 Python 3.8+, standard library only. Reads no other file.
@@ -22,6 +22,9 @@ from xml.sax.saxutils import escape
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 TEXT_WIDTH = 9638  # twips: A4 width 11906 minus two 2 cm margins
+CHAR_WIDTH = 120  # twips: an average bold Calibri 11 pt character, rounded up
+MAX_WORD = 16  # characters
+CELL_MARGIN = 230  # twips: left and right cell margins plus the border
 INLINE = re.compile(r"`([^`]+)`|\*\*(?=\S)(.+?)(?<=\S)\*\*|\*(?=[^\s*])([^*]+?)(?<=\S)\*")
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 BAD_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
@@ -86,19 +89,42 @@ def split_row(line):
     return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line)]
 
 
+def column_widths(rows, cols):
+    """Twips per column, summing to TEXT_WIDTH: room for the longest word, the rest by text length."""
+    least, want = [], []
+    for c in range(cols):
+        text = [re.sub(r"\*\*|`", "", LINK.sub(r"\1 (\2)", r[c])) for r in rows if c < len(r)]
+        lines = [x.strip() for t in text for x in re.split(r"<br\s*/?>", t, flags=re.I)]
+        words = [w for x in lines for w in x.split()]
+        # short IDs stay whole; a longer word may break after - or /, and anywhere past MAX_WORD
+        parts = [p for w in words for p in ([w] if len(w) <= 12 else re.split(r"(?<=[-/])", w))]
+        least.append(min(max(map(len, parts), default=1), MAX_WORD) * CHAR_WIDTH + CELL_MARGIN)
+        # a long text wraps anyway: past half the page more characters ask for no more width
+        want.append(max(least[c], min(max(map(len, lines)) * CHAR_WIDTH + CELL_MARGIN, TEXT_WIDTH // 2)))
+    if sum(least) >= TEXT_WIDTH:
+        out = [TEXT_WIDTH * w // sum(least) for w in least]
+    elif sum(want) <= TEXT_WIDTH:
+        out = [TEXT_WIDTH * w // sum(want) for w in want]
+    else:
+        spare, extra = TEXT_WIDTH - sum(least), sum(want) - sum(least)
+        out = [m + spare * (w - m) // extra for m, w in zip(least, want)]
+    out[out.index(max(out))] += TEXT_WIDTH - sum(out)  # rounding
+    return out
+
+
 def table_xml(rows, header):
     cols = max(len(r) for r in rows)
-    width = TEXT_WIDTH // cols
+    widths = column_widths(rows, cols)
     border = '<w:%s w:val="single" w:sz="4" w:space="0" w:color="808080"/>'
     borders = "".join(border % s for s in ("top", "left", "bottom", "right", "insideH", "insideV"))
     out = ['<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="5000" w:type="pct"/>'
            '<w:tblBorders>%s</w:tblBorders><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" '
            'w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>%s</w:tblGrid>'
-           % (borders, '<w:gridCol w:w="%d"/>' % width * cols)]
+           % (borders, "".join('<w:gridCol w:w="%d"/>' % w for w in widths))]
     for i, row in enumerate(rows):
         is_head = header and i == 0
         out.append("<w:tr>%s" % ("<w:trPr><w:tblHeader/></w:trPr>" if is_head else ""))
-        for cell in row + [""] * (cols - len(row)):
+        for width, cell in zip(widths, row + [""] * (cols - len(row))):
             shade = '<w:shd w:val="clear" w:fill="E7E6E6"/>' if is_head else ""
             out.append('<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/>%s</w:tcPr>%s</w:tc>'
                        % (width, shade, para(inline_xml(cell, bold=is_head), '<w:spacing w:after="0"/>')))

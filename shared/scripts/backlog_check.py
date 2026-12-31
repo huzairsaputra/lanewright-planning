@@ -4,13 +4,12 @@ Usage:
   backlog_check.py <backlog.md> [more.md ...] [--kit .claude/kit.json] [--srs docs/requirements/srs.md] [--json]
   backlog_check.py --self-test
 
-Reads Lanewright backlogs (| ID | Item | Region / module | Owner | SP | Acceptance criteria |) and
-scrum-kit backlogs (| ID | Item | Wilayah / modul | PIC | SP | Kriteria penerimaan |), including
-.proposed.md files. Prints one line per finding, "SEVERITY | file | item-id or - | rule | detail"
+Reads Lanewright and scrum-kit backlogs (table headers: HEADERS below), .proposed.md files included.
+Prints one line per finding, "SEVERITY | file | item-id or - | rule | detail"
 (each file also gets "INFO | file | - | sha256 | <hex>", SHA-256 of its content with CRLF as LF),
 then "VERDICT | file | counts | verdict" per file and a SUMMARY line. Exit 0: no ERROR; 1: at least
-one ERROR; 2: usage error or unreadable file. A file and its .proposed.md twin are alternatives:
-IDs are not compared between the two and each gets its own verdict.
+one ERROR; 2: usage error or unreadable file. A file and its .proposed.md twin are alternatives,
+judged separately.
 
 Python 3.8+, standard library only. Never writes a file.
 """
@@ -19,6 +18,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 
@@ -40,12 +40,14 @@ HEADING_RE = re.compile(r"^(#{1,6})\s")
 VAGUE_RE = re.compile(r"\b(works|working|properly|correctly|good|fast|quickly|nice|user-friendly|appropriate|etc"
                       r"|and so on|berjalan dengan baik|berfungsi|baik|benar|cepat|bagus|sesuai|dll|dan seterusnya)\b", re.I)
 QUOTED_RE = re.compile(r"`[^`]+`|\"[^\"]+\"|“[^”]+”")
-# references, whose digits are not measurements: F-01, A-04, AC1, BE-1-S01-02
+# references, whose digits measure nothing: F-01, A-04, AC1, BE-1-S01-02
 ID_REF_RE = re.compile(r"\b(?:(?:F|NFR|CR|BR|UC|A|PA|OQ)-\d{1,3}|AC\d+|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*-S\d{2}-\d{2})\b")
-MAX_REFS = 3  # an item citing more requirement IDs is broad and covers them weakly
+MAX_REFS = 3  # an item citing more IDs is broad and covers them weakly
 REQ = r"(?:F|NFR|CR|BR|UC)-\d{2}"
 REQ_RE = re.compile(r"\b(F|NFR|CR|BR|UC)-(\d{2})\b")
 RANGE_RE = re.compile(r"\b(F|NFR|CR|BR|UC)-(\d{2})\s*(?:–|—|\.\.)\s*(?:(F|NFR|CR|BR|UC)-)?(\d{2})\b")
+# one or more IDs, then an AC number (group 2), a colon or the end of the criterion
+LEAD_RE = re.compile(r"\b(" + REQ + r"(?:[\s,&–—.*`]|and\b|dan\b|" + REQ + r"|\d\d\b)*)(?:(AC\s?\d)|:|$)")
 SRS_HEADING_RE = re.compile(r"^#{1,6}\s+(?:\d+(?:\.\d+)*\.?\s+)?[*`]*(" + REQ + r")\b")
 SP_SCALE = (1, 2, 3, 5, 8, 10)
 MIN_CRITERIA = 25
@@ -67,9 +69,8 @@ def read(path, raw=False):
 
 
 def fingerprint(data):
-    """SHA-256 of the content with CRLF as LF, same on every OS."""
-    lf = data.replace(b"\r\n", b"\n")
-    return hashlib.sha256(lf).hexdigest()
+    """SHA-256 of the content with CRLF as LF."""
+    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
 
 
 def cells(line):
@@ -88,9 +89,8 @@ def clean_id(value):
 
 
 def parse_backlog(text):
-    """{format, rows: [(line no, cells)], goal, period, deps, first_header}. deps is None when the
-    section is missing, False when it is empty (template placeholders count as empty). A comment
-    starting a line is blanked: a commented-out row is no row."""
+    """{format, rows: [(line no, cells)], goal, period, deps, first_header}. deps: None when the section
+    is missing, False when empty or only placeholders. A comment starting a line is blanked."""
     text = re.sub(r"(?ms)^[ \t]*<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), text)
     lines = text.splitlines()
     out = {"format": None, "rows": [], "goal": None, "period": None, "deps": None, "first_header": None}
@@ -112,7 +112,6 @@ def parse_backlog(text):
             else:
                 out["format"] = out["format"] or fmt
                 i += 1
-                # the table ends at the first line that is not a row (a blank line or text)
                 while i < len(lines) and lines[i].strip().startswith("|"):
                     row = cells(lines[i])
                     if not (any(row) and all(SEP_RE.match(c) for c in row if c)):
@@ -128,8 +127,7 @@ def parse_backlog(text):
                     break
                 body.append(lines[j])
                 j += 1
-            content = PLACEHOLDER_RE.sub("", "\n".join(body))
-            out["deps"] = bool(re.sub(r"[\s\-*–—]", "", content))
+            out["deps"] = bool(re.sub(r"[\s\-*–—]", "", PLACEHOLDER_RE.sub("", "\n".join(body))))
         i += 1
     return out
 
@@ -145,9 +143,15 @@ def cited(text):
     return ids
 
 
+def assigned(crit):
+    """IDs the criteria test: before an AC number (F-03 AC1) or leading a criterion (F-03: ...)."""
+    parts = re.split(r";|<br\s*/?>", crit, flags=re.I)
+    return cited(" ; ".join(m.group(1) for p in parts for m in LEAD_RE.finditer(p)
+                            if m.group(2) or not p[:m.start()].strip("`*- ")))
+
+
 def srs_ids(text):
-    """IDs the SRS defines: at the start of a heading, or as the first cell of a table row (so a
-    Source ID column or an Affects column does not count as a definition)."""
+    """IDs the SRS defines: at the start of a heading, or as the first cell of a table row."""
     ids = set()
     for line in text.splitlines():
         s = line.strip()
@@ -175,13 +179,12 @@ def load_kit(path):
         raise UsageError("%s has neither regions nor wilayah" % path)
     if isinstance(raw, list):
         raw = {str(r.get("name") or r.get("key") or r.get("nama")): r for r in raw if isinstance(r, dict)}
+
     def names(mods):
-        if isinstance(mods, dict):
-            mods = list(mods)
         return [m if isinstance(m, str) else str(m.get("name") or m.get("nama")) for m in (mods or [])
                 if isinstance(m, (str, dict))]
 
-    # kit.json lists the modules once at the top level; a region with per_module applies to each of them.
+    # modules listed once at the top level apply to every per_module region
     top = names(kit.get(keys[2]))
     regions = {}
     for name, r in raw.items():
@@ -196,7 +199,7 @@ def twin(path):
 
 
 def check_row(add, path, fmt, no, row, m_file, seen, kit, srs):
-    """(SP or 0, cited requirement IDs, real) for one row; real: a cell besides ID and SP is no placeholder."""
+    """(SP or 0, cited IDs, covered IDs, real) for one row; real: a cell besides ID and SP is no placeholder."""
     item = clean_id(row[0]) or "line %d" % no
     if len(row) != 6:
         add("ERROR", path, item, "columns", "line %d has %d cells, expected 6 (a | inside a cell?)" % (no, len(row)))
@@ -251,6 +254,7 @@ def check_row(add, path, fmt, no, row, m_file, seen, kit, srs):
     refs = set()
     for value in row[1:]:
         refs |= cited(PLACEHOLDER_RE.sub("", value))  # a template example is no citation
+    covered = cited(PLACEHOLDER_RE.sub("", " ".join(row[1:5]))) | assigned(PLACEHOLDER_RE.sub("", crit))
     if len(refs) > MAX_REFS:
         add("WARN", path, item, "broad-citation", "cites %d requirement IDs (over %d): split the item"
             % (len(refs), MAX_REFS))
@@ -258,7 +262,7 @@ def check_row(add, path, fmt, no, row, m_file, seen, kit, srs):
         for ref in sorted(refs - srs):
             add("WARN", path, item, "trace", "%s is not defined in the SRS" % ref)
     real = any(re.sub(r"[\s*_]", "", PLACEHOLDER_RE.sub("", CODE_SPAN_RE.sub("x", row[k]))) for k in (1, 2, 3, 5))
-    return points, refs, real
+    return points, refs, covered, real
 
 
 def check(paths, kit_path=None, srs_path=None):
@@ -266,7 +270,7 @@ def check(paths, kit_path=None, srs_path=None):
     texts = [(p,) + read(p, raw=True) for p in paths]
     kit = load_kit(kit_path) if kit_path else None
     srs = srs_ids(read(srs_path)) if srs_path else None
-    found, seen, all_cited, focused, real = [], {}, set(), set(), {}
+    found, seen, named, covered, focused, real = [], {}, set(), set(), set(), {}
 
     def add(sev, path, item, rule, detail):
         found.append((sev, path, item or "-", rule, detail))
@@ -275,7 +279,7 @@ def check(paths, kit_path=None, srs_path=None):
         add("INFO", path, None, "sha256", fingerprint(data))
         b = parse_backlog(text)
         if b["format"] is None:
-            got = ("first table header: %s" % b["first_header"]) if b["first_header"] else "no table found"
+            got = "first table header: %s" % b["first_header"] if b["first_header"] else "no table found"
             add("ERROR", path, None, "header", "no Lanewright or scrum-kit backlog table header (%s)" % got)
             continue
         add("INFO", path, None, "format", b["format"])
@@ -289,12 +293,13 @@ def check(paths, kit_path=None, srs_path=None):
         m_file = FILE_SPRINT_RE.search(os.path.basename(path))
         total = real[path] = 0
         for no, row in b["rows"]:
-            points, refs, is_real = check_row(add, path, b["format"], no, row, m_file, seen, kit, srs)
+            points, refs, hits, is_real = check_row(add, path, b["format"], no, row, m_file, seen, kit, srs)
             total += points
             real[path] += is_real
-            all_cited |= refs
+            named |= refs
+            covered |= hits
             if len(refs) <= MAX_REFS:
-                focused |= refs
+                focused |= hits
         if not b["rows"]:
             add("ERROR", path, None, "placeholder", "the table has no item rows")
         if len(b["rows"]) > 3 and not b["deps"]:
@@ -308,19 +313,22 @@ def check(paths, kit_path=None, srs_path=None):
                 "move the proposal into this file (the checker never edits files)" % (prop, real[prop]))
     if srs is not None:
         wanted = sorted(i for i in srs if i.startswith(("F-", "CR-")))
-        missing = [i for i in wanted if i not in all_cited]
-        weak = [i for i in wanted if i in all_cited and i not in focused]
-        detail = ("not cited by any item: " + ", ".join(missing)) if missing else \
-            "all %d F/CR requirements are cited" % len(wanted) + (", %d only weakly" % len(weak) if weak else "")
-        add("INFO", srs_path, None, "coverage", detail)
-        if weak:
-            add("INFO", srs_path, None, "coverage", "weakly covered, cited only by items with more than %d "
-                "requirement IDs: %s" % (MAX_REFS, ", ".join(weak)))
+        missing = [i for i in wanted if i not in named]
+        mentioned = [i for i in wanted if i in named and i not in covered]
+        weak = [i for i in wanted if i in covered and i not in focused]
+        lines = [("not cited by any item: ", missing),
+                 ("not counted as covered, only mentioned inside acceptance criteria: ", mentioned),
+                 ("weakly covered, cited only by items with more than %d requirement IDs: " % MAX_REFS, weak)]
+        if not missing and not mentioned:
+            lines[0] = "all %d F/CR requirements are cited" % len(wanted), [", %d only weakly" % len(weak) if weak else ""]
+        for label, ids in lines:
+            if ids:
+                add("INFO", srs_path, None, "coverage", label + ", ".join(ids))
     return found
 
 
 def summary(found, nfiles):
-    count = {s: sum(1 for f in found if f[0] == s) for s in ("ERROR", "WARN", "INFO")}
+    count = {s: sum(f[0] == s for f in found) for s in ("ERROR", "WARN", "INFO")}
     verdict = "NOT READY" if count["ERROR"] else "READY WITH WARNINGS" if count["WARN"] else "READY"
     return count, verdict, "SUMMARY | %d file(s) | %d error(s), %d warning(s), %d info | %s" % (
         nfiles, count["ERROR"], count["WARN"], count["INFO"], verdict)
@@ -328,11 +336,8 @@ def summary(found, nfiles):
 
 def file_verdicts(found, paths):
     """[(file, errors, warnings, verdict)]; a .proposed.md twin is judged on its own."""
-    out = []
-    for p in paths:
-        count, verdict, _ = summary([f for f in found if f[1] == p], 1)
-        out.append((p, count["ERROR"], count["WARN"], verdict))
-    return out
+    each = [(p, summary([f for f in found if f[1] == p], 1)) for p in paths]
+    return [(p, count["ERROR"], count["WARN"], verdict) for p, (count, verdict, _) in each]
 
 
 def run(argv):
@@ -412,9 +417,7 @@ def self_test():
         except UsageError:
             pass
     finally:
-        for name in os.listdir(d):
-            os.remove(os.path.join(d, name))
-        os.rmdir(d)
+        shutil.rmtree(d)
     print("self-test OK")
 
 

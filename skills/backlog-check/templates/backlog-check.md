@@ -27,6 +27,7 @@ names, except the approver the user names. Delete these comments.
 | Story points | Story point |
 | Sprint / Items / Total SP | Sprint / Item / Total SP |
 | SRS coverage | Cakupan SRS |
+| Only mentioned, not covered | Hanya disebut, tidak tercakup |
 | Weakly covered | Tercakup lemah |
 | Sign-off | Persetujuan |
 | Approved by / Role / Date / Overrides | Disetujui oleh / Peran / Tanggal / Pengecualian |
@@ -86,6 +87,9 @@ table. -->
 
 SRS coverage: <"all n F/CR requirements are cited" or the IDs no item cites; Must requirements
 without an item named first>. <!-- Only when an SRS was used. -->
+
+Only mentioned, not covered: <IDs only mentioned inside acceptance criteria>. <!-- Only when the
+script prints that coverage line. -->
 
 Weakly covered: <IDs cited only by items with more than 3 requirement IDs>. <!-- Only when the
 script prints the weakly covered coverage line. -->
